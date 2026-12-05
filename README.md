@@ -51,7 +51,6 @@ frontend/
   lib/
     api.js             # API client bundle
     format.js
-  vercel.json
 ```
 
 ## API client
@@ -97,13 +96,6 @@ api.notifications.list()
 - Numbered description → checklist
 - `@` mentions + assignment notifications
 - Dashboard project filter
-
-## Deploy (Vercel)
-
-Root Directory: `frontend`  
-Env: `NEXT_PUBLIC_API_URL` = live API URL  
-
-See [../DEPLOY.md](../DEPLOY.md).
 
 ## Scripts
 

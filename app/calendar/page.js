@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
-import { useAuth } from "../../context/AuthContext";
 import { AppShell, ViewTabs } from "../../components/Shell";
 import { Banner, Spinner } from "../../components/ui";
 
@@ -16,9 +15,12 @@ export default function CalendarPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.tasks({ limit: 50, sort: "due_date", order: "asc" }).then((page) => setTasks(page.items || [])).catch((err) => setError(err.message));
+    api.tasks
+      .list({ limit: 50, sort: "due_date", order: "asc" })
+      .then((page) => setTasks(page.items || []))
+      .catch((err) => setError(err.message));
   }, []);
-    api.tasks.list({ limit: 50, sort: "due_date", order: "asc" }).then((page) => setTasks(page.items || [])).catch((err) => setError(err.message));
+
   const cells = useMemo(() => {
     const year = cursor.getFullYear();
     const month = cursor.getMonth();

@@ -196,7 +196,12 @@ export function ProjectModal({ project, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const payload = { ...form, manager_id: managerId };
+      const payload = {
+        ...form,
+        manager_id: managerId,
+        // Admin create: PM only (no developer checklist). Edit keeps existing developers.
+        developer_ids: isAdmin && !project ? [] : form.developer_ids,
+      };
       if (project) await api.projects.save(project.id, payload);
       else await api.projects.create(payload);
       onSaved();
@@ -214,12 +219,15 @@ export function ProjectModal({ project, onClose, onSaved }) {
         <input className={fieldClass} placeholder="Project name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
         <textarea className={`${fieldClass} h-24 py-2`} placeholder="Description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
         {isAdmin ? (
-          <Dropdown
-            value={form.manager_id}
-            onChange={(v) => setForm({ ...form, manager_id: v })}
-            options={managers.map((person) => ({ value: person.id, label: person.name }))}
-            placeholder="Project manager"
-          />
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-500">Project Manager</p>
+            <Dropdown
+              value={form.manager_id}
+              onChange={(v) => setForm({ ...form, manager_id: v })}
+              options={managers.map((person) => ({ value: person.id, label: person.name }))}
+              placeholder="Select project manager"
+            />
+          </div>
         ) : (
           <p className="rounded-xl border border-[#e7e2f3] bg-[#faf9fd] px-3 py-2 text-sm text-slate-600">
             You will be the project manager for this project.
@@ -234,18 +242,20 @@ export function ProjectModal({ project, onClose, onSaved }) {
           <input className={dateFieldClass} type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} />
           <input className={dateFieldClass} type="date" value={form.end_date} onChange={(event) => setForm({ ...form, end_date: event.target.value })} />
         </div>
-        <div className="rounded-xl border border-[#e7e2f3] p-3">
-          <p className="mb-2 text-xs font-medium text-slate-500">Developers</p>
-          <div className="grid gap-1">
-            {developers.map((person) => (
-              <label key={person.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={form.developer_ids.includes(person.id)} onChange={() => toggleDeveloper(person.id)} />
-                {person.name}
-              </label>
-            ))}
-            {developers.length === 0 && <p className="text-sm text-slate-400">No developers yet</p>}
+        {!isAdmin && (
+          <div className="rounded-xl border border-[#e7e2f3] p-3">
+            <p className="mb-2 text-xs font-medium text-slate-500">Developers</p>
+            <div className="grid gap-1">
+              {developers.map((person) => (
+                <label key={person.id} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.developer_ids.includes(person.id)} onChange={() => toggleDeveloper(person.id)} />
+                  {person.name}
+                </label>
+              ))}
+              {developers.length === 0 && <p className="text-sm text-slate-400">No developers yet</p>}
+            </div>
           </div>
-        </div>
+        )}
         <button className="h-10 w-full rounded-xl bg-[#6d5efc] text-sm font-medium text-white disabled:opacity-60" disabled={saving}>
           {saving ? "Saving..." : project ? "Save project" : "Create project"}
         </button>
