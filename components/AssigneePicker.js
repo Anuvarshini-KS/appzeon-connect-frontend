@@ -6,6 +6,7 @@ import { Avatar } from "./ui";
 export function AssigneePicker({ people = [], value = [], onChange, disabled = false, className = "" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const allowed = new Set(people.map((person) => person.id));
   const selected = people.filter((person) => value.includes(person.id));
 
   useEffect(() => {
@@ -15,6 +16,13 @@ export function AssigneePicker({ people = [], value = [], onChange, disabled = f
     document.addEventListener("mousedown", onClickOutside);
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, []);
+
+  // Drop IDs that are not in the selectable list (e.g. prior PM self-assign left in the form).
+  useEffect(() => {
+    if (!onChange || !value?.length) return;
+    const next = value.filter((id) => allowed.has(id));
+    if (next.length !== value.length) onChange(next);
+  }, [people, value, onChange]);
 
   function toggle(id) {
     if (disabled) return;

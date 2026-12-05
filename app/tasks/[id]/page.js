@@ -23,6 +23,30 @@ function MetaRow({ labelText, children }) {
   );
 }
 
+/** IDs a role may assign on this project (PM → developers only; admin → PM + developers). */
+function allowedAssigneeIds(project, role) {
+  if (!project) return [];
+  const developerIds = project.developer_ids || (project.developers || []).map((person) => person.id);
+  if (role === "admin") {
+    return [...(project.manager_id ? [project.manager_id] : []), ...developerIds];
+  }
+  return developerIds;
+}
+
+function assigneeOptions(project, role) {
+  if (!project) return [];
+  const developers = project.developers || [];
+  if (role === "admin" && project.manager_id) {
+    return [{ id: project.manager_id, name: `${project.manager_name || "Project Manager"} (PM)` }, ...developers];
+  }
+  return developers;
+}
+
+function sanitizeAssigneeIds(ids, project, role) {
+  const allowed = new Set(allowedAssigneeIds(project, role));
+  return (ids || []).filter((id) => allowed.has(id));
+}
+
 export default function TaskDetailPage() {
   const { id } = useParams();
   const router = useRouter();
@@ -44,20 +68,23 @@ export default function TaskDetailPage() {
         setTask(nextTask);
         setComments(nextComments);
         setActivity(nextActivity);
+        const nextProject = nextTask.project_id ? await api.projects.get(nextTask.project_id) : null;
+        if (nextProject) setProject(nextProject);
+        const rawIds = nextTask.assignee_ids?.length
+          ? nextTask.assignee_ids
+          : nextTask.assignee_id
+            ? [nextTask.assignee_id]
+            : [];
+        // Drop hidden IDs (e.g. admin→PM assignee) so PM save does not keep self-assign.
         setForm({
           title: nextTask.title,
           description: nextTask.description,
           priority: nextTask.priority,
           status: nextTask.status,
-          assignee_ids: nextTask.assignee_ids?.length
-            ? nextTask.assignee_ids
-            : nextTask.assignee_id
-              ? [nextTask.assignee_id]
-              : [],
+          assignee_ids: sanitizeAssigneeIds(rawIds, nextProject, user?.role),
           start_date: nextTask.start_date || "",
           due_date: nextTask.due_date || "",
         });
-        if (nextTask.project_id) setProject(await api.projects.get(nextTask.project_id));
       })
       .catch((err) => setError(err.message));
   }
@@ -75,15 +102,20 @@ export default function TaskDetailPage() {
     setNotice("");
     setSaving(true);
     try {
+      const assignee_ids = sanitizeAssigneeIds(form.assignee_ids, project, user?.role);
       const payload = manager
         ? {
             ...form,
-            assignee_id: form.assignee_ids[0] || "",
-            assignee_ids: form.assignee_ids,
+            assignee_id: assignee_ids[0] || "",
+            assignee_ids,
           }
         : { status: form.status };
-      if (manager && !form.assignee_ids.length) {
-        setError("Choose at least one assignee");
+      if (manager && !assignee_ids.length) {
+        setError(
+          user?.role === "admin"
+            ? "Choose the project manager or a developer on this project"
+            : "Assign the task to a developer on this project",
+        );
         setSaving(false);
         return;
       }
@@ -95,11 +127,15 @@ export default function TaskDetailPage() {
         description: updated.description,
         priority: updated.priority,
         status: updated.status,
-        assignee_ids: updated.assignee_ids?.length
-          ? updated.assignee_ids
-          : updated.assignee_id
-            ? [updated.assignee_id]
-            : [],
+        assignee_ids: sanitizeAssigneeIds(
+          updated.assignee_ids?.length
+            ? updated.assignee_ids
+            : updated.assignee_id
+              ? [updated.assignee_id]
+              : [],
+          project,
+          user?.role,
+        ),
         start_date: updated.start_date || "",
         due_date: updated.due_date || "",
       }));
@@ -239,14 +275,20 @@ export default function TaskDetailPage() {
                   {manager ? (
                     <div className="max-w-[320px]">
                       <AssigneePicker
-                        people={
-                          user?.role === "admin" && project?.manager_id
-                            ? [{ id: project.manager_id, name: `${project.manager_name || "Project Manager"} (PM)` }, ...(project.developers || [])]
-                            : project?.developers || []
-                        }
+                        people={assigneeOptions(project, user?.role)}
                         value={form.assignee_ids}
-                        onChange={(ids) => setForm({ ...form, assignee_ids: ids })}
+                        onChange={(ids) =>
+                          setForm({
+                            ...form,
+                            assignee_ids: sanitizeAssigneeIds(ids, project, user?.role),
+                          })
+                        }
                       />
+                      {user?.role === "manager" && !(project?.developers || []).length && (
+                        <p className="mt-1 text-xs text-amber-600">
+                          Add developers to this project first (edit the project), then assign them here.
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-[#221c33]">
